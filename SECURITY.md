@@ -14,6 +14,8 @@ You will get a reply within 5 working days. Fixes are released as a patch versio
 
 golive only sends requests to the target you give it (plus anything that site redirects to). It reads public pages and probes a few well-known paths such as `/.env`, `/.env.local`, `/.env.production`, `/.git/HEAD` and source maps to confirm they are **not** public. It never sends results anywhere, except to a webhook you configure yourself with `golive watch --webhook`.
 
+A full scan (`golive full`) also downloads and runs seven specialist tools at pinned versions. Scripts fetched from GitHub are checked against a SHA-256 before every run, tools start without a shell, and environment variables that look like credentials are not passed on. Two of them probe the server or leave test visits in the site's analytics, so on a live site they only run with `--my-site`. See [docs/full.md](docs/full.md).
+
 Only scan sites you own or have permission to test.
 
 When you scan a build folder, golive serves it on a temporary port bound to `127.0.0.1` only, refuses any path outside the folder, and shuts the server down when the scan ends.

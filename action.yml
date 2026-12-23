@@ -29,6 +29,18 @@ inputs:
     description: 'Also upload a Launch Card SVG as a workflow artifact'
     required: false
     default: 'false'
+  full:
+    description: 'Also run the specialist tools and merge what they find (see docs/full.md)'
+    required: false
+    default: 'false'
+  my-site:
+    description: 'You own the site or may test it: allows the specialists that probe the server or reach its analytics'
+    required: false
+    default: 'false'
+  lang:
+    description: 'Report language, for example ar, zh or es; 30 are listed in docs/languages.md (empty uses golive.config.json, then en)'
+    required: false
+    default: ''
   max-links:
     description: 'How many internal links to verify'
     required: false
@@ -82,6 +94,9 @@ runs:
         PROFILE: ${{ inputs.profile }}
         MAX_LINKS: ${{ inputs.max-links }}
         CONFIG: ${{ inputs.config }}
+        FULL: ${{ inputs.full }}
+        MY_SITE: ${{ inputs.my-site }}
+        REPORT_LANG: ${{ inputs.lang }}
         NO_COLOR: '1'
       run: |
         # Reports go to the runner's temp folder, so they never end up in your checkout.
@@ -90,6 +105,9 @@ runs:
         ARGS=(--max-links "$MAX_LINKS" --md --out "$OUT/golive-report.json" --min-score 0)
         if [ -n "$PROFILE" ]; then ARGS+=(--profile "$PROFILE"); fi
         if [ -n "$CONFIG" ]; then ARGS+=(--config "$CONFIG"); fi
+        if [ "$FULL" = "true" ]; then ARGS+=(--full); fi
+        if [ "$MY_SITE" = "true" ]; then ARGS+=(--my-site); fi
+        if [ -n "$REPORT_LANG" ]; then ARGS+=(--lang "$REPORT_LANG"); fi
         set +e
         node "$GITHUB_ACTION_PATH/bin/golive.js" "$TARGET" "${ARGS[@]}" > "$OUT/golive-report.md"
         CODE=$?

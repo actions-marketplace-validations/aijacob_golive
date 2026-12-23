@@ -24,7 +24,8 @@ export function saveBaseline(file, report) {
     score: report.score,
     grade: report.grade,
     verdict: report.verdict,
-    results: report.results.map(({ id, title, status, severity, detail }) => ({ id, title, status, severity, detail })),
+    results: report.results.map(({ id, title, status, severity, detail, tool }) => ({ id, title, status, severity, detail, tool })),
+    ...(report.suite ? { suite: report.suite.map(({ name, status }) => ({ name, status })) } : {}),
   };
   fs.writeFileSync(file, JSON.stringify(slim, null, 2) + '\n');
 }
@@ -39,6 +40,12 @@ export function diff(prev, next) {
     if (RANK[r.status] < RANK[b.status]) regressions.push({ ...r, was: b.status });
     else if (RANK[r.status] > RANK[b.status]) fixed.push({ ...r, was: b.status });
   }
+  // Specialists list only problems, so one that appears is new and one that is gone is fixed,
+  // as long as the same tool ran both times.
+  const ranBoth = new Set((next.suite || []).filter((s) => s.status === 'ran' && (prev.suite || []).some((p) => p.name === s.name && p.status === 'ran')).map((s) => s.name));
+  const now = new Set(next.results.map((r) => r.id));
+  for (const r of next.results) if (r.tool && ranBoth.has(r.tool) && !before.has(r.id)) regressions.push({ ...r, was: 'pass' });
+  for (const b of prev.results) if (b.tool && ranBoth.has(b.tool) && !now.has(b.id)) fixed.push({ ...b, was: b.status, status: 'pass' });
   return { delta: next.score - prev.score, regressions, fixed };
 }
 
@@ -64,9 +71,10 @@ export function renderWatch(prev, next, d) {
   return out.join('\n');
 }
 
-export function baselinePath(target) {
+export function baselinePath(target, { full = false } = {}) {
   const slug = String(target).replace(/^\.\//, '').replace(/[^a-z0-9.-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'site';
-  return path.join('.golive', `${slug}.json`);
+  // A full scan and a quick one score differently, so each keeps its own baseline.
+  return path.join('.golive', `${slug}${full ? '.full' : ''}.json`);
 }
 
 export function webhookPayload(webhook, text) {

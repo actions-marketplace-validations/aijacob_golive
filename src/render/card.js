@@ -6,6 +6,13 @@ import { wrap } from './terminal.js';
 const W = 1200;
 const H = 630;
 
+// "Checked by golive, citable, pagelift": only the tools that really ran.
+function crewLine(report) {
+  const ran = (report.suite || []).filter((s) => s.status === 'ran').map((s) => s.name);
+  if (!ran.length) return '';
+  return `<text x="64" y="532" font-family="${B.sans}" font-size="16" fill="${B.muted}">Checked by golive, ${esc(ran.join(', '))}</text>`;
+}
+
 function frame(inner, { date }) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="golive Launch Card">
 <defs><style>${embeddedFonts()}</style></defs>
@@ -41,7 +48,7 @@ export function launchCard(report, { date = fmtDate(report.scannedAt), roast = f
 <text x="64" y="216" font-family="${B.sans}" font-size="21" fill="${B.muted}">${esc(clip(report.title || report.url, 44))}</text>
 ${scoreBlock(report, 64, 428)}
 ${pill(64, 458, report.verdict)}
-<text x="${64 + (report.verdict === 'CAUTION' ? 150 : report.verdict === 'NO-GO' ? 128 : 76) + 20}" y="488" font-family="${B.sans}" font-size="22" fill="${B.muted}">Grade <tspan fill="${B.paper}" font-weight="700">${report.grade}</tspan></text>`;
+<text x="${64 + (report.verdict === 'CAUTION' ? 150 : report.verdict === 'NO-GO' ? 128 : 76) + 20}" y="488" font-family="${B.sans}" font-size="22" fill="${B.muted}">Grade <tspan fill="${B.paper}" font-weight="700">${report.grade}</tspan></text>${crewLine(report)}`;
 
   let right;
   if (roast) {
@@ -65,8 +72,8 @@ ${pill(64, 458, report.verdict)}
       right += `<text x="672" y="${490 - (closing.length - 1 - i) * 24}" font-family="${B.sans}" font-size="19" font-style="italic" fill="${B.muted}">${esc(line)}</text>`;
     });
   } else {
-    const cats = report.categories.slice(0, 7);
-    const rowH = Math.min(56, 360 / Math.max(1, cats.length));
+    const cats = report.categories.slice(0, 9);
+    const rowH = Math.min(56, 380 / Math.max(1, cats.length));
     right = '';
     cats.forEach((cat, i) => {
       const y = 160 + i * rowH;

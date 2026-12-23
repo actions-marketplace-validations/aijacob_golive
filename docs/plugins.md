@@ -59,37 +59,31 @@ When `status` is missing, golive treats a finding as a failure, or as a warning 
 
 If the command fails or does not print JSON, golive records a skipped check with the error and carries on.
 
-## Example: the aijacob launch suite
+## Example: preflight and unbot
 
-golive pairs naturally with the other launch tools by the same author. Each one covers one area in depth:
+pagelift, citable, hoistline, dhad, doesitclick, signalflag and crowsnest are built in: run [`golive full`](full.md) and skip this step for them. Two more tools by the same author read your source code rather than your site, so they fit better as plugins:
 
 | Tool | Covers | Category |
 |---|---|---|
 | [preflight](https://github.com/aijacob/preflight) | Pre-launch security audit of the codebase | `security` |
-| [citable](https://github.com/aijacob/citable) | How visible you are in AI answers (GEO) | `discover` |
 | [unbot](https://github.com/aijacob/unbot) | AI-writing tells in your copy | `copy` |
-| [unslop-kit](https://github.com/aijacob/unslop-kit) | AI-looking UI patterns | own category |
-
-Wire each one up with the command that makes it print JSON, for example:
 
 ```json
 {
   "plugins": [
     { "name": "preflight", "run": "npx -y github:aijacob/preflight . --format json --fail-on none", "category": "security" },
-    { "name": "citable", "run": "python3 citable.py audit {url} --format json", "category": "discover" },
     { "name": "unbot", "run": "python3 unbot.py audit ./src --format json", "category": "copy" }
   ]
 }
 ```
 
-citable and unbot are single Python files with no dependencies. Download them once into your project:
+unbot is a single Python file with no dependencies. Download it once into your project:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/aijacob/citable/main/skills/citable/scripts/citable.py
 curl -fsSLO https://raw.githubusercontent.com/aijacob/unbot/main/skills/unbot/scripts/unbot.py
 ```
 
-On Windows, write `python` instead of `python3` in the commands.
+On Windows, write `python` instead of `python3` in the command.
 
 Each tool's README lists its other options. Anything it reports in one of the shapes above will score.
 

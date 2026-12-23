@@ -5,11 +5,14 @@ import { createFetcher } from './fetcher.js';
 import { Doc } from './html.js';
 import { checksFor } from './checks/index.js';
 import { resolveProfile } from './checks/profiles.js';
-import { resultFactory } from './model.js';
+import { resultFactory, FULL_CATEGORIES } from './model.js';
 import { detectTrackers, detectBotWall } from './detect.js';
 import { scoreResults } from './score.js';
 import { serveFolder } from './serve.js';
 import { runPlugins } from './plugins.js';
+import { runSuite, selectTools } from './suite/run.js';
+import { mergeFindings } from './suite/merge.js';
+import { createDns } from './checks/email.js';
 import { mapLimit, LOGIN_PATH } from './checks/reliability.js';
 
 import { VERSION } from './version.js';
@@ -18,7 +21,10 @@ export { VERSION };
 /**
  * Scan a URL or a local build folder.
  * @param {string} input  URL, bare domain, or path to a folder with index.html
- * @param {object} opts   { profile, timeout, maxLinks, plugins, only, skip, onProgress }
+ * @param {object} opts   { profile, timeout, maxLinks, plugins, only, skip, onProgress,
+ *                           full, with, without, mySite, screenshots }
+ *   full     also run the specialist tools (see src/suite/tools.js) and merge what they find
+ *   mySite   you own the site or may test it: allows the two tools that probe the server or reach its analytics
  */
 export async function scan(input, opts = {}) {
   const started = Date.now();
@@ -128,8 +134,26 @@ export async function scan(input, opts = {}) {
       profile.severity[d.id] ? { ...d, severity: profile.severity[d.id] } : d,
     );
 
-    const results = new Array(defs.length);
+    let results = new Array(defs.length);
     let done = 0;
+    // The specialists start alongside golive's own checks, so a full scan takes as long as the slowest tool.
+    const suiteRun = options.full
+      ? runSuite(
+          {
+            url: finalUrl.href,
+            host: finalUrl.hostname.replace(/^\[|\]$/g, ''),
+            folder: server ? path.resolve(input) : null,
+            local: Boolean(server) || isLocalHost(finalUrl.hostname),
+            rtl: hasRtl(ctx.doc),
+          },
+          {
+            tools: selectTools(options, options.suiteTools),
+            mySite: options.mySite,
+            screenshots: options.screenshots,
+            onProgress: (info) => options.onProgress?.('suite', info),
+          },
+        )
+      : null;
     await mapLimit(defs.map((d, i) => [d, i]), 8, async ([def, i]) => {
       const r = resultFactory(def);
       try {
@@ -141,7 +165,7 @@ export async function scan(input, opts = {}) {
       options.onProgress?.('check', { done, total: defs.length, id: def.id });
     });
 
-    if (results.every((x) => x.status === 'skip') && !(options.plugins && options.plugins.length)) {
+    if (results.every((x) => x.status === 'skip') && !(options.plugins && options.plugins.length) && !options.full) {
       const err = new Error('every selected check was skipped for this target (for example, header checks cannot run on a build folder), so there is nothing to score. Widen --only or scan the live URL.');
       err.code = 'USAGE';
       throw err;
@@ -154,7 +178,28 @@ export async function scan(input, opts = {}) {
       extraCategories = plug.extraCategories;
     }
 
-    const summary = scoreResults(results, { weights: profile.weights, extraCategories });
+    let suite;
+    let merged = 0;
+    let screenshots;
+    let specialists = [];
+    if (suiteRun) {
+      const runs = await suiteRun;
+      const ran = runs.filter((x) => x.status === 'ran');
+      specialists = ran.map((x) => ({ category: x.tool.category, score: x.score }));
+      extraCategories = { ...extraCategories, ...FULL_CATEGORIES };
+      ({ results, merged } = mergeFindings(results, ran));
+      screenshots = runs.flatMap((x) => x.shots || []);
+      suite = runs.map(({ tool, status, score, findings, reason, hint, note, ms }) => ({
+        name: tool.name, label: tool.label, repo: tool.repo, version: tool.version, category: tool.category, status,
+        ...(status === 'ran' ? { score, findings: findings.filter((f) => f.severity !== 'info').length, note } : { reason, hint }),
+        ms,
+      }));
+      if (!results.some((x) => x.status !== 'skip') && !ran.length) {
+        throw usage('nothing could run for this target. Widen --only or --with, or scan the live URL.');
+      }
+    }
+
+    const summary = scoreResults(results, { weights: profile.weights, extraCategories, specialists });
     // A tiny page whose script sends visitors elsewhere: we scored the redirect page, not the real one.
     const words = ctx.doc.text().split(/\s+/).filter(Boolean).length;
     if (words < 40 && /\b(window\.|document\.)?location(\.href)?\s*=[^=]|location\.(replace|assign)\(/.test(ctx.doc.inlineScriptText())) {
@@ -174,7 +219,10 @@ export async function scan(input, opts = {}) {
       durationMs: Date.now() - started,
       title: ctx.doc.title(),
       description: ctx.doc.meta('description') || ctx.doc.meta('og:description') || '',
+      full: Boolean(options.full),
       ...summary,
+      ...(suite ? { suite, merged } : {}),
+      ...(screenshots?.length ? { screenshots } : {}),
       detected: {
         trackers: trackers.tools.map((t) => t.name),
         consent: trackers.cmp,
@@ -187,6 +235,13 @@ export async function scan(input, opts = {}) {
   } finally {
     if (server) await server.close();
   }
+}
+
+// Arabic, Hebrew, Persian or Urdu on the page, a right-to-left layout, or a link to such a version.
+export function hasRtl(doc) {
+  if (/rtl/i.test(doc.htmlAttrs().dir || '')) return true;
+  if (doc.links('alternate').some((l) => /^(ar|he|fa|ur)\b/i.test(l.hreflang || ''))) return true;
+  return (doc.text().match(/[\u0590-\u08FF]/g) || []).length > 20;
 }
 
 function buildContext({ target, page, finalUrl, fetch, options, profile, isLocal, isFolder }) {
@@ -247,6 +302,7 @@ function buildContext({ target, page, finalUrl, fetch, options, profile, isLocal
     },
     // Does the site answer 200 for pages that do not exist? Then a 200 proves nothing.
     missingProbe: once('missingProbe', () => fetch.get(`${origin}/golive-${Math.random().toString(36).slice(2, 8)}-missing`)),
+    dns: once('dns', () => options.dns || createDns()),
     soft404: once('soft404', async () => (await ctx.missingProbe()).status === 200),
     // First of the given paths that really exists, for pages a footer may render with JavaScript.
     findPage: async (paths) => {

@@ -42,7 +42,7 @@ test('scan prints a report, and --json / --md stay machine-readable', () => {
   const md = golive([DEMO, '--md']);
   assert.match(md.out, /^<!-- golive-report -->/);
   const all = golive([GOOD, '--all']).out;
-  assert.match(all, /PASSED/);
+  assert.match(all, /Passed/);
 });
 
 test('exit codes: gates, usage mistakes and unreachable sites', () => {

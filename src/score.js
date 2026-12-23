@@ -1,6 +1,10 @@
 import { CATEGORIES, SEVERITY, STAKES, STATUS_FACTOR } from './model.js';
 
-export function scoreResults(results, { weights = {}, extraCategories = {} } = {}) {
+/**
+ * specialists: [{ category, score }] from golive full. A category's score is the plain average of golive's own
+ * score and each specialist's, so no single tool can sink or save it.
+ */
+export function scoreResults(results, { weights = {}, extraCategories = {}, specialists = [] } = {}) {
   const cats = {};
   const allCats = { ...CATEGORIES, ...extraCategories };
   for (const [key, def] of Object.entries(allCats)) {
@@ -10,7 +14,8 @@ export function scoreResults(results, { weights = {}, extraCategories = {} } = {
     const cat = cats[r.category];
     if (!cat) continue;
     cat.counts[r.status] = (cat.counts[r.status] || 0) + 1;
-    if (r.status === 'skip') continue;
+    // Specialist findings already count through that tool's own score.
+    if (r.status === 'skip' || r.tool) continue;
     const w = SEVERITY[r.severity] || 1;
     cat.possible += w;
     cat.earned += w * STATUS_FACTOR[r.status];
@@ -18,8 +23,10 @@ export function scoreResults(results, { weights = {}, extraCategories = {} } = {
   let num = 0;
   let den = 0;
   for (const cat of Object.values(cats)) {
-    if (cat.possible > 0) {
-      cat.score = Math.round((cat.earned / cat.possible) * 100);
+    const parts = specialists.filter((s) => s.category === cat.key).map((s) => s.score);
+    if (cat.possible > 0) parts.unshift((cat.earned / cat.possible) * 100);
+    if (parts.length) {
+      cat.score = Math.round(parts.reduce((n, x) => n + x, 0) / parts.length);
       num += cat.score * cat.weight;
       den += cat.weight;
     }

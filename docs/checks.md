@@ -1,6 +1,6 @@
 # Checks
 
-golive ships 60 checks. This page is generated from the source (`node scripts/gen-checks-doc.mjs`), so it is always in sync.
+golive ships 62 checks. This page is generated from the source (`node scripts/gen-checks-doc.mjs`), so it is always in sync.
 
 ## Scoring
 
@@ -91,6 +91,8 @@ Profiles change category weights and some severities:
 | `consent` | Cookie consent for trackers | high | No consent banner was found, so these tools likely set cookies without asking. EU and UK law require consent first. | Add a consent banner (CookieYes, Cookiebot, Klaro) and Google Consent Mode v2, or switch to a cookie-free analytics tool. |
 | `terms-page` | Terms linked | low | Payment providers and app stores often ask for terms of service before approving you. | Publish terms of service and link them next to the privacy policy. |
 | `contact` | A way to reach you | medium | Interested buyers with one question have nowhere to ask it. | Add a visible email, contact page, WhatsApp or chat link. |
+| `email-spf` | Email sender verified (SPF) | medium | Sign-up emails and receipts from your domain land in spam, or never arrive. | Add one TXT record starting `v=spf1` that lists the services you send from. Your email provider gives you the exact text. |
+| `email-dmarc` | Domain protected from spoofing (DMARC) | medium | Anyone can send email that looks like it came from you, and large inboxes trust your real email less. | Add a TXT record at `_dmarc.yourdomain.com`: `v=DMARC1; p=none; rua=mailto:you@yourdomain.com`. Move to `p=quarantine` once the reports look clean. |
 | `pdpl` | Privacy policy covers UAE PDPL *(profile: gcc)* | medium | Your policy was written for GDPR only and does not mention the UAE Personal Data Protection Law. | Add a UAE section referencing Federal Decree-Law No. 45 of 2021 (PDPL): lawful basis, data subject rights and cross-border transfers. Have a lawyer review it. |
 | `whatsapp` | WhatsApp contact *(profile: gcc)* | low | WhatsApp is how many GCC customers contact a business. Email-only feels slow. | Add a wa.me link or WhatsApp button with your business number. |
 
