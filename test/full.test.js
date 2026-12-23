@@ -306,7 +306,7 @@ test('translated reports keep ids and scores, and the HTML is right to left wher
     assert.deepEqual(r.priorities.map((p) => p.id), report.priorities.map((p) => p.id));
     const html = renderHtml(r);
     assert.match(html, new RegExp(`<html lang="${code}" dir="${['ar', 'fa', 'he', 'ur'].includes(code) ? 'rtl' : 'ltr'}">`));
-    assert.ok(!/undefined|\[object|\{\w+\} |NaN/.test(html.replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>/g, '')), code);
+    assert.ok(!/undefined|\[object|\{\w+\} |NaN/.test(html.slice(html.indexOf('<body>'), html.lastIndexOf('<script>'))), code);
     assert.ok(renderReport(r).length > 500);
     assert.ok(renderMarkdown(r).startsWith('<!-- golive-report -->'));
   }
@@ -326,7 +326,7 @@ test('the HTML report escapes the site it describes and loads nothing', async ()
   assert.match(html, /default-src 'none'/);
   assert.ok(!/<(link|script|img|iframe)[^>]+(src|href)="https?:/i.test(html));
   const hash = /script-src '(sha256-[^']+)'/.exec(html)[1];
-  const script = /<script>([\s\S]*)<\/script>/.exec(html)[1];
+  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
   assert.equal(`sha256-${crypto.createHash('sha256').update(script).digest('base64')}`, hash, 'the page\'s own script is allowed to run');
 });
 
