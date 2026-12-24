@@ -4,7 +4,30 @@ All notable changes to golive are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
-- Every install command now works today: `npx github:aijacob/golive` and `npm i -g github:aijacob/golive` replace the `golive-cli` npm package, which is not published yet.
+## [2.0.0] - 2026-12-24
+
+### Added
+- `golive full`, or `--full` with any command: runs seven specialist tools next to golive's own checks (pagelift, citable, hoistline, dhad, doesitclick, signalflag, crowsnest) and returns one score and one ranked list. New categories: Conversion, and Arabic & RTL.
+- Duplicate findings are merged. A problem several tools noticed appears once, with the tools that confirmed it.
+- `golive report`: a self-contained HTML report with screenshots, filters and copy buttons. Loads nothing from the internet, follows light and dark mode, prints.
+- `--lang`: reports in 30 languages. Ten are complete; 20 have the interface and check names translated. Arabic, Hebrew, Persian and Urdu reports are laid out right to left.
+- Two email checks, SPF and DMARC, for domains that receive mail.
+- `golive tools` and `golive langs`, and the options `--with`, `--without` and `--my-site`.
+- The GitHub Action accepts `full`, `my-site` and `lang`. The MCP tool `golive_scan` accepts `full` and `lang`.
+- `full`, `with`, `without` and `lang` in `golive.config.json`.
+
+### Security
+- Specialists run at pinned versions, without a shell and without credentials from the environment. Downloaded scripts are verified against a SHA-256 on every run.
+- Tools that probe a server or leave test visits in its analytics only run on a live site with `--my-site`.
+
+### Changed
+- Scores can differ slightly from 0.1.1 because of the two new checks.
+- Headings and severities in the terminal report are in sentence case.
+- Terminal text aligns and wraps correctly for Chinese, Japanese, Korean, Thai and Hindi.
+
+### Fixed
+
+- Every install command now works today: `npx github:aijacob/golive` and `npm i -g github:aijacob/golive` replace the `golive-cli` npm package, which was not published at the time.
 - Next-step hints, the Claude Code Stop hook from `golive init --hook` and the fix plan use the same GitHub form when golive runs through npx.
 - The Launch Card footer links to github.com/aijacob/golive.
 - The plugin examples run real commands: preflight from GitHub, citable and unbot as their single Python files. The old examples named npm packages that do not exist, and `preflight` on npm belongs to an unrelated project.

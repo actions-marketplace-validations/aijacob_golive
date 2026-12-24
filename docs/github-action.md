@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # ...deploy a preview and expose its URL as steps.deploy.outputs.url
-      - uses: aijacob/golive@v0.1.1
+      - uses: aijacob/golive@v2.0.0
         with:
           target: ${{ steps.deploy.outputs.url }}
           profile: saas
@@ -29,13 +29,27 @@ jobs:
 
 ```yaml
       - run: npm ci && npm run build
-      - uses: aijacob/golive@v0.1.1
+      - uses: aijacob/golive@v2.0.0
         with:
           target: ./dist
           strict: true   # fail on NO-GO
 ```
 
 Folder scans skip checks that depend on your host (security headers, compression, response time) and tell you to check the live URL for those.
+
+## Full scan with the specialists
+
+```yaml
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - run: pip install playwright && playwright install --with-deps chromium && npx playwright install chromium
+      - uses: aijacob/golive@v2.0.0
+        with:
+          target: ${{ steps.deploy.outputs.url }}
+          full: true
+```
+
+Without the browser step the scan still works. The tools that need a browser are listed as not run and do not affect the score.
 
 ## Daily watch on production
 
@@ -66,6 +80,9 @@ Commit the `.golive/` folder once (`npx github:aijacob/golive watch https://acme
 | `strict` | `false` | Fail on a NO-GO verdict |
 | `comment` | `true` | Comment on pull requests |
 | `card` | `false` | Upload a Launch Card SVG as an artifact |
+| `full` | `false` | Also run the [specialists](full.md) |
+| `my-site` | `false` | You own the site or may test it: allows signalflag and crowsnest |
+| `lang` | from config | Report language, for example `ar` or `es` ([all 30](languages.md)) |
 | `max-links` | `25` | Internal links to verify |
 | `config` | | Path to `golive.config.json` |
 | `github-token` | `github.token` | Token for the comment |
@@ -75,7 +92,7 @@ Commit the `.golive/` folder once (`npx github:aijacob/golive watch https://acme
 `score`, `grade` and `verdict` for later steps, plus `report`, the path to the full JSON report (in the runner's temp folder, never in your checkout):
 
 ```yaml
-      - uses: aijacob/golive@v0.1.1
+      - uses: aijacob/golive@v2.0.0
         id: golive
         with: { target: https://acme.com }
       - run: echo "Launch score ${{ steps.golive.outputs.score }} (${{ steps.golive.outputs.verdict }})"

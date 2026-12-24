@@ -15,13 +15,17 @@ import { loadBaseline, saveBaseline, diff, renderWatch, notify, notifyText, base
 import { gate, readStdinJson } from './commands/gate.js';
 import { startMcp } from './commands/mcp.js';
 import { runInit } from './commands/init.js';
+import { renderHtml } from './render/html.js';
+import { TOOLS, toolNames } from './suite/tools.js';
+import { prepare } from './suite/run.js';
+import { LANGUAGES, isFull, loadLang, localize } from './i18n/index.js';
 import { allChecks } from './checks/index.js';
 import { resolveProfile } from './checks/profiles.js';
-import { CATEGORIES } from './model.js';
+import { CATEGORIES, FULL_CATEGORIES } from './model.js';
 
-const VALUE_FLAGS = new Set(['profile', 'out', 'min-score', 'timeout', 'max-links', 'only', 'skip', 'config', 'baseline', 'webhook', 'domain', 'vs', 'top', 'url', 'user-agent']);
-const BOOL_FLAGS = new Set(['help', 'version', 'json', 'md', 'all', 'roast', 'strict', 'no-color', 'png', 'update', 'claude', 'quiet', 'hook', 'shields', 'no-fail', 'no-hints', 'no-plugins', 'always-notify', 'force']);
-const COMMANDS = new Set(['scan', 'vs', 'roast', 'card', 'badge', 'kit', 'fix', 'watch', 'gate', 'mcp', 'init', 'checks', 'help']);
+const VALUE_FLAGS = new Set(['profile', 'out', 'min-score', 'timeout', 'max-links', 'only', 'skip', 'config', 'baseline', 'webhook', 'domain', 'vs', 'top', 'url', 'user-agent', 'lang', 'with', 'without']);
+const BOOL_FLAGS = new Set(['help', 'version', 'json', 'md', 'all', 'roast', 'strict', 'no-color', 'png', 'update', 'claude', 'quiet', 'hook', 'shields', 'no-fail', 'no-hints', 'no-plugins', 'always-notify', 'force', 'full', 'my-site']);
+const COMMANDS = new Set(['scan', 'full', 'report', 'tools', 'langs', 'vs', 'roast', 'card', 'badge', 'kit', 'fix', 'watch', 'gate', 'mcp', 'init', 'checks', 'help']);
 
 export function parseArgs(argv) {
   const flags = {};
@@ -41,7 +45,7 @@ export function parseArgs(argv) {
       else if (VALUE_FLAGS.has(k)) {
         const v = argv[i + 1];
         if (v === undefined || v.startsWith('--')) {
-          const err = new Error(`--${k} needs a value, for example --${k} ${k === 'profile' ? 'saas' : k === 'min-score' ? '80' : '<value>'}`);
+          const err = new Error(`--${k} needs a value, for example --${k} ${k === 'profile' ? 'saas' : k === 'min-score' ? '80' : k === 'lang' ? 'ar' : '<value>'}`);
           err.code = 'USAGE';
           throw err;
         }
@@ -52,6 +56,11 @@ export function parseArgs(argv) {
   }
   let command = 'scan';
   if (pos.length && COMMANDS.has(pos[0])) command = pos.shift();
+  if (command === 'full') {
+    command = 'scan';
+    flags.full = true;
+  }
+  if (flags.with) flags.full = true;
   return { command, pos, flags };
 }
 
@@ -74,7 +83,7 @@ function list(v) {
 }
 
 // Category names people type, mapped to golive's category keys.
-const CATEGORY_ALIASES = { search: 'discover', 'search-ai': 'discover', seo: 'discover', geo: 'discover', ai: 'discover', 'social-brand': 'social', brand: 'social', legal: 'trust', 'trust-legal': 'trust', performance: 'reliability', perf: 'reliability' };
+const CATEGORY_ALIASES = { search: 'discover', 'search-ai': 'discover', seo: 'discover', geo: 'discover', ai: 'discover', cro: 'conversion', arabic: 'rtl', 'social-brand': 'social', brand: 'social', legal: 'trust', 'trust-legal': 'trust', performance: 'reliability', perf: 'reliability' };
 function idList(v) {
   return list(v)?.map((id) => CATEGORY_ALIASES[id.toLowerCase()] || id);
 }
@@ -84,9 +93,9 @@ function progress(enabled) {
   const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
   let i = 0;
   return (stage, info = {}) => {
-    const msg = stage === 'fetch' ? 'fetching page' : stage === 'plugin' ? `running plugin ${info.name}` : `checking ${info.done}/${info.total}  ${info.id}`;
+    const msg = stage === 'fetch' ? 'fetching page' : stage === 'plugin' ? `running plugin ${info.name}` : stage === 'suite' ? `specialists ${info.done}/${info.total}  ${info.name} done` : `checking ${info.done}/${info.total}  ${info.id}`;
     process.stderr.write(`\r\x1b[2K  ${c.lime(frames[i++ % frames.length])} ${c.muted(msg)}`);
-    if (stage === 'check' && info.done === info.total) process.stderr.write('\r\x1b[2K');
+    if ((stage === 'check' || stage === 'suite') && info.done === info.total) process.stderr.write('\r\x1b[2K');
   };
 }
 
@@ -104,6 +113,9 @@ export async function main(argv = process.argv.slice(2)) {
 
   const config = loadConfig(flags);
   const machine = flags.json || flags.md;
+  const lang = flags.lang || config.lang || 'en';
+  await loadLang(lang);
+  const full = Boolean(flags.full ?? config.full);
   const scanOpts = {
     profile: flags.profile || config.profile || 'default',
     timeout: numberFlag(flags.timeout ?? config.timeout ?? 10000, 'timeout'),
@@ -113,7 +125,17 @@ export async function main(argv = process.argv.slice(2)) {
     skip: idList(flags.skip || config.skip),
     plugins: flags['no-plugins'] ? [] : config.plugins || [],
     onProgress: progress(!machine && !flags.quiet),
+    full,
+    with: list(flags.with || config.with),
+    without: list(flags.without || config.without) || [],
+    // Only a flag can say this, never a config file: it is a statement by the person running the scan.
+    mySite: Boolean(flags['my-site']),
   };
+  for (const key of ['with', 'without']) {
+    for (const name of scanOpts[key] || []) {
+      if (!toolNames.includes(name)) throw Object.assign(new Error(`--${key}: no specialist called "${name}". Choose from: ${toolNames.join(', ')}.`), { code: 'USAGE' });
+    }
+  }
   const targetOf = (i = 0) => pos[i] || flags.url || config.url;
   const requireTarget = (t) => {
     if (!t) throw Object.assign(new Error('missing target. Try: golive example.com   or   golive ./dist'), { code: 'USAGE' });
@@ -125,8 +147,8 @@ export async function main(argv = process.argv.slice(2)) {
   const top = flags.top === undefined ? 5 : numberFlag(flags.top, 'top');
   for (const key of ['only', 'skip']) {
     for (const id of list(scanOpts[key]) || []) {
-      const known = allChecks.some((ch) => ch.id === id) || id in CATEGORIES;
-      if (!known) throw Object.assign(new Error(`--${key}: no check or category called "${id}". Categories: ${Object.keys(CATEGORIES).join(', ')}. Run golive checks to see every check id.`), { code: 'USAGE' });
+      const known = allChecks.some((ch) => ch.id === id) || id in CATEGORIES || (full && id in FULL_CATEGORIES);
+      if (!known) throw Object.assign(new Error(`--${key}: no check or category called "${id}". Categories: ${Object.keys({ ...CATEGORIES, ...(full ? FULL_CATEGORIES : {}) }).join(', ')}. Run golive checks to see every check id.`), { code: 'USAGE' });
     }
   }
   if (command === 'scan' && !targetOf()) {
@@ -138,21 +160,57 @@ export async function main(argv = process.argv.slice(2)) {
     case 'scan':
     case 'roast': {
       const target = requireTarget(targetOf());
-      const report = await scan(target, scanOpts);
-      if (flags.json) console.log(JSON.stringify(report, null, 2));
+      const wantsHtml = /\.html?$/i.test(flags.out || '');
+      const report = await localize(await scan(target, { ...scanOpts, screenshots: wantsHtml }), lang);
+      if (flags.json) console.log(JSON.stringify(slim(report), null, 2));
       else if (flags.md) console.log(renderMarkdown(report, { top: flags.top === undefined ? 8 : top }));
       else if (flags.roast || command === 'roast') console.log(renderRoast(report));
       else console.log(renderReport(report, { all: flags.all, top, hints: !flags['no-hints'] }));
       if (flags.out) {
-        fs.writeFileSync(flags.out, flags.out.endsWith('.md') ? renderMarkdown(report) : JSON.stringify(report, null, 2));
+        fs.writeFileSync(flags.out, wantsHtml ? renderHtml(report) : flags.out.endsWith('.md') ? renderMarkdown(report) : JSON.stringify(slim(report), null, 2));
       }
       return exitCode(report, flags, config);
+    }
+
+    case 'report': {
+      const target = requireTarget(targetOf());
+      const report = await localize(await scan(target, { ...scanOpts, screenshots: true }), lang);
+      const out = flags.out || 'golive-report.html';
+      fs.writeFileSync(out, renderHtml(report));
+      console.log(`\n  ${c.lime('✓')} Report saved to ${c.paper(out)}  ${c.muted(`${report.score}/100, ${report.verdict}. One file, open it in any browser or send it to someone`)}\n`);
+      return exitCode(report, flags, config);
+    }
+
+    case 'tools': {
+      console.log(header('the specialists'));
+      const states = await Promise.all(TOOLS.map((t) => prepare(t).catch((err) => ({ missing: err.message }))));
+      TOOLS.forEach((t, i) => {
+        const s = states[i];
+        console.log(`  ${s.missing ? c.amber('○') : c.lime('●')} ${c.bold(c.paper(t.name.padEnd(13)))}${c.paper(t.label.padEnd(34))}${c.muted(`v${t.version}`)}`);
+        if (s.missing) console.log(`    ${c.muted(s.missing)}${s.hint ? `: ${c.sky(s.hint)}` : ''}`);
+        else if (t.mySiteOnly) console.log(`    ${c.muted(`on live sites, needs --my-site: ${t.mySiteOnly}`)}`);
+        console.log(`    ${c.faint(t.repo)}`);
+      });
+      console.log(`\n  ${c.muted('Run them all:')} ${c.paper(`${cmdName()} full acme.com`)}   ${c.muted('Pick some:')} ${c.paper('--with citable,pagelift')}\n`);
+      return 0;
+    }
+
+    case 'langs': {
+      console.log(header(`${LANGUAGES.length} languages`));
+      const packs = await Promise.all(LANGUAGES.map(loadLang));
+      const names = (keep) => LANGUAGES.map((code, i) => [code, packs[i].name]).filter(([code]) => keep(code)).forEach(([code, name]) => console.log(`    ${c.paper(code.padEnd(5))}${c.muted(name)}`));
+      console.log(`  ${c.bold(c.paper('Everything translated'))}`);
+      names(isFull);
+      console.log(`\n  ${c.bold(c.paper('Interface and check names'))}  ${c.muted('explanations and fixes in English for now')}`);
+      names((code) => !isFull(code));
+      console.log('');
+      return 0;
     }
 
     case 'vs': {
       const a = requireTarget(pos[0]);
       const b = requireTarget(pos[1]);
-      const [ra, rb] = await Promise.all([scan(a, scanOpts), scan(b, { ...scanOpts, onProgress: () => {} })]);
+      const [ra, rb] = await Promise.all([scan(a, scanOpts), scan(b, { ...scanOpts, mySite: false, onProgress: () => {} })]);
       if (flags.json) console.log(JSON.stringify({ a: ra, b: rb }, null, 2));
       else console.log(renderVersus(ra, rb));
       return 0;
@@ -163,7 +221,7 @@ export async function main(argv = process.argv.slice(2)) {
       const report = await scan(target, scanOpts);
       let svg;
       if (flags.vs) {
-        const other = await scan(flags.vs, { ...scanOpts, onProgress: () => {} });
+        const other = await scan(flags.vs, { ...scanOpts, mySite: false, onProgress: () => {} });
         svg = versusCard(report, other);
       } else svg = launchCard(report, { roast: flags.roast });
       const out = flags.out || (flags.png ? 'golive-card.png' : 'golive-card.svg');
@@ -227,7 +285,7 @@ export async function main(argv = process.argv.slice(2)) {
 
     case 'fix': {
       const target = requireTarget(targetOf());
-      const report = await scan(target, scanOpts);
+      const report = await localize(await scan(target, scanOpts), lang);
       const file = writeFixPlan(report, flags.out || 'GOLIVE_FIXES.md');
       const n = report.priorities.length;
       console.log(`\n  ${c.lime('✓')} ${n} fix${n === 1 ? '' : 'es'} written to ${c.paper(file)}${n > 1 ? ', most expensive first' : ''}`);
@@ -245,11 +303,11 @@ export async function main(argv = process.argv.slice(2)) {
 
     case 'watch': {
       const target = requireTarget(targetOf());
-      const file = flags.baseline || baselinePath(target);
+      const file = flags.baseline || baselinePath(target, { full });
       const prev = loadBaseline(file);
       let report;
       try {
-        report = await scan(target, scanOpts);
+        report = await localize(await scan(target, scanOpts), lang);
       } catch (err) {
         // The site being unreachable is the biggest regression of all: report it and notify.
         if (!prev || err.code === 'USAGE') throw err;
@@ -282,7 +340,7 @@ export async function main(argv = process.argv.slice(2)) {
       const payload = await readStdinJson();
       let target = pos[0] || config.url || 'http://localhost:3000';
       if (payload.cwd && /^\.{1,2}[\\/]/.test(target)) target = path.resolve(payload.cwd, target);
-      const res = await gate(target, { minScore: Number(flags['min-score'] || config.minScore || 0), scanOptions: { ...scanOpts, onProgress: undefined }, payload });
+      const res = await gate(target, { minScore: Number(flags['min-score'] || config.minScore || 0), scanOptions: { ...scanOpts, full: false, onProgress: undefined }, payload });
       if (res.block) process.stdout.write(JSON.stringify({ decision: 'block', reason: res.reason }) + '\n');
       else if (res.note) process.stderr.write(res.note + '\n');
       return 0;
@@ -324,6 +382,11 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
+// Screenshots belong in the HTML report. In JSON they would be megabytes of base64.
+function slim({ screenshots, ...report }) {
+  return report;
+}
+
 function numberFlag(v, name) {
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0) throw Object.assign(new Error(`--${name} must be a positive number, got "${v}"`), { code: 'USAGE' });
@@ -345,6 +408,9 @@ export function helpText() {
 
   ${c.bold(c.paper('Commands'))}
 ${cmd(g + ' <target>', 'score a site or build folder, go / no-go')}
+${cmd(g + ' full <target>', 'also run the specialist tools, one merged report')}
+${cmd(g + ' report <target>', 'save an HTML report to share (add --full for everything)')}
+${cmd(g + ' tools', 'list the specialists and what this machine can run')}
 ${cmd(g + ' roast <target>', 'the same scan, delivered with heat')}
 ${cmd(g + ' vs <yours> <theirs>', 'head-to-head with a competitor')}
 ${cmd(g + ' card <target>', 'shareable 1200x630 Launch Card (--roast, --vs, --png)')}
@@ -360,6 +426,10 @@ ${cmd(g + ' checks', 'list every check')}
   ${c.bold(c.paper('Options'))}
 ${cmd('--profile <name>', 'default | saas | ecommerce | portfolio | gcc')}
 ${cmd('--all', 'show every finding, including passes')}
+${cmd('--lang <code>', `report language: ar, zh, es... (${LANGUAGES.length}, see ${g} langs)`)}
+${cmd('--full', 'use the specialists with any command')}
+${cmd('--with / --without <tools>', 'choose specialists, comma-separated')}
+${cmd('--my-site', 'you own the site or may test it: allows the two that probe it')}
 ${cmd('--json / --md', 'machine-readable output')}
 ${cmd('--min-score <n>', 'exit 1 below this score (CI)')}
 ${cmd('--strict', 'exit 1 on NO-GO')}
@@ -372,6 +442,8 @@ ${cmd('--no-color', 'plain output')}
 
   ${c.bold(c.paper('Examples'))}
     ${g} acme.com
+    ${g} full acme.com --my-site
+    ${g} report acme.com --full --lang ar
     ${g} ./dist --profile saas --min-score 80
     ${g} vs acme.com competitor.com
     ${g} card acme.com --png

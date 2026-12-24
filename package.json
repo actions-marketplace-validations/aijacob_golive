@@ -1,7 +1,7 @@
 {
   "name": "golive-cli",
-  "version": "0.1.1",
-  "description": "Don't launch. golive. One command that scores your site for launch day: security, search and AI visibility, social cards, tracking, trust and copy. Go or no-go, with fixes.",
+  "version": "2.0.0",
+  "description": "Don't launch. golive. One command that scores your site for launch day: security, search and AI visibility, social cards, tracking, trust, copy and conversion. Go or no-go, with fixes, in 30 languages.",
   "type": "module",
   "bin": {
     "golive": "bin/golive.js"
@@ -41,6 +41,12 @@
     "cli",
     "github-action",
     "mcp",
+    "accessibility",
+    "rtl",
+    "arabic",
+    "i18n",
+    "spf",
+    "dmarc",
     "claude-code",
     "product-hunt"
   ],

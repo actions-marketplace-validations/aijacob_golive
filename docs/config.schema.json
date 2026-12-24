@@ -13,6 +13,10 @@
     "userAgent": { "type": "string", "description": "Custom User-Agent, for example one your firewall allows" },
     "only": { "type": "array", "items": { "type": "string" }, "description": "Only run these check ids or categories" },
     "skip": { "type": "array", "items": { "type": "string" }, "description": "Skip these check ids or categories" },
+    "lang": { "enum": ["en", "ar", "zh", "ja", "ko", "hi", "es", "fr", "de", "pt", "bn", "cs", "el", "fa", "fil", "he", "id", "it", "ml", "nl", "pl", "ro", "ru", "sv", "ta", "th", "tr", "uk", "ur", "vi"], "description": "Report language" },
+    "full": { "type": "boolean", "description": "Also run the specialist tools on every scan" },
+    "with": { "type": "array", "items": { "type": "string" }, "description": "Only these specialists" },
+    "without": { "type": "array", "items": { "type": "string" }, "description": "Leave these specialists out" },
     "plugins": {
       "type": "array",
       "items": {

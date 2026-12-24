@@ -14,14 +14,19 @@ node bin/golive.js examples/good-site   # a site that should score GO
 
 Node 18.17 or newer. CI runs the suite on Linux, macOS and Windows.
 
+## Translating
+
+Each language is one file in `src/i18n`. See [docs/languages.md](docs/languages.md). Corrections from native speakers are very welcome.
+
 ## Adding a check
 
 1. Pick the file in `src/checks/` that matches the category.
 2. Add a `defineCheck({...})` with `id`, `category`, `title`, `severity`, `stake`, `risk`, `fix` and `run(ctx, r)`. See [docs/plugins.md](docs/plugins.md#writing-a-check-inside-golive-instead) for what `ctx` offers.
 3. Write `risk` as the consequence a founder cares about, and `fix` as something they can do in the next ten minutes.
-4. Make the fixtures exercise it: break it in `examples/demo-site`, keep it passing in `examples/good-site`, and assert both in `test/golive.test.js`.
-5. Optional: add a roast line for it in `src/render/roast.js`. Funny, never cruel about people, always about the site.
-6. Run `npm test` and `node scripts/gen-checks-doc.mjs`, then commit the updated `docs/checks.md`.
+4. Add its texts to the nine fully translated files in `src/i18n` (`npm test` lists what is missing). If you cannot write one of them, say so in the pull request.
+5. Make the fixtures exercise it: break it in `examples/demo-site`, keep it passing in `examples/good-site`, and assert both in `test/golive.test.js`.
+6. Optional: add a roast line for it in `src/render/roast.js`. Funny, never cruel about people, always about the site.
+7. Run `npm test` and `node scripts/gen-checks-doc.mjs`, then commit the updated `docs/checks.md`.
 
 ### What makes a good check
 

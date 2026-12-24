@@ -5,9 +5,10 @@ import tracking from './tracking.js';
 import trust from './trust.js';
 import reliability from './reliability.js';
 import copy from './copy.js';
+import email from './email.js';
 import { profileChecks } from './profiles.js';
 
-export const coreChecks = [...reliability, ...security, ...discover, ...social, ...tracking, ...trust, ...copy];
+export const coreChecks = [...reliability, ...security, ...discover, ...social, ...tracking, ...trust, ...email, ...copy];
 export const allChecks = [...coreChecks, ...profileChecks];
 
 export function checksFor(profileKey, { only, skip } = {}) {

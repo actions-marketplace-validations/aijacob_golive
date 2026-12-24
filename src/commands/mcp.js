@@ -6,6 +6,7 @@ import { VERSION } from '../version.js';
 import { roastLines, closer } from '../render/roast.js';
 import { compare } from '../render/versus.js';
 import { fixPlan } from './fix.js';
+import { LANGUAGES, localize } from '../i18n/index.js';
 
 const TOOLS = [
   {
@@ -17,6 +18,8 @@ const TOOLS = [
         target: { type: 'string', description: 'URL (https://example.com), bare domain, localhost URL, or path to a folder with index.html' },
         profile: { type: 'string', enum: ['default', 'saas', 'ecommerce', 'portfolio', 'gcc'], description: 'Which launch profile to score against' },
         all: { type: 'boolean', description: 'Include passing and skipped checks too' },
+        full: { type: 'boolean', description: 'Also run the specialist tools (conversion, AI visibility, link previews, Arabic, real browser) and merge their findings. Takes up to a few minutes.' },
+        lang: { type: 'string', enum: LANGUAGES, description: 'Language for check names, risks and fixes' },
       },
       required: ['target'],
     },
@@ -54,8 +57,9 @@ function summarize(report, all = false) {
     grade: report.grade,
     verdict: report.verdict,
     categories: Object.fromEntries(report.categories.map((c) => [c.label, c.score])),
+    ...(report.suite ? { checkedBy: report.suite.map(({ name, status, score, reason, hint }) => ({ name, status, score, reason, hint })), duplicatesMerged: report.merged } : {}),
     detected: report.detected,
-    fixFirst: report.priorities.map((p) => ({ id: p.id, title: p.title, status: p.status, severity: p.severity, found: p.detail, why: p.risk, fix: p.fix })),
+    fixFirst: report.priorities.map((p) => ({ id: p.id, title: p.title, status: p.status, severity: p.severity, found: p.detail, why: p.risk, fix: p.fix, ...(p.tool ? { foundBy: p.tool } : {}), ...(p.confirmedBy ? { alsoFoundBy: p.confirmedBy } : {}) })),
     ...(all ? { passed: report.results.filter((r) => r.status === 'pass').map((r) => ({ id: r.id, title: r.title, detail: r.detail })) } : {}),
   };
 }
@@ -65,7 +69,8 @@ let DEFAULTS = {};
 async function callTool(name, args = {}) {
   const opts = { ...DEFAULTS, profile: args.profile || DEFAULTS.profile || 'default' };
   const profile = opts.profile;
-  if (name === 'golive_scan') return summarize(await scan(args.target, opts), args.all);
+  // mySite is never set here: only a person at the command line can say they own a site.
+  if (name === 'golive_scan') return summarize(await localize(await scan(args.target, { ...opts, full: Boolean(args.full) }), args.lang || 'en'), args.all);
   if (name === 'golive_fix_plan') return fixPlan(await scan(args.target, opts));
   if (name === 'golive_roast') {
     const r = await scan(args.target, opts);

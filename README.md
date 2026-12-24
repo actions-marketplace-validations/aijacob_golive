@@ -34,10 +34,12 @@ Launch day is when everything you forgot becomes public. A `.env` file still bei
 
 Lighthouse tells you how fast the page is. golive tells you whether you should ship it.
 
-- **60 checks across 7 categories** (53 in every scan, 7 more in the profiles), from exposed secrets to broken UTM tracking.
+- **62 checks across 7 categories** (55 in every scan, 7 more in the profiles), from exposed secrets to broken UTM tracking.
+- **Seven specialists on call.** `golive full` adds conversion, AI visibility, link previews, Arabic, a real browser, live pixels and security, and merges the duplicates into one list.
+- **30 languages**, including right-to-left reports in Arabic, Hebrew, Persian and Urdu.
 - **Ranked by what it costs you**: breach risk, wasted ad spend, lost revenue, lost reach, lost trust. Not alphabetical, not by tool.
 - **Every finding comes with a fix**, written for a human or a coding agent.
-- **Zero dependencies.** Node 18+, nothing to install, runs on a URL or straight on your build folder before you deploy.
+- **Zero dependencies.** The quick scan needs Node 18+ and nothing else, and runs on a URL or straight on your build folder before you deploy.
 
 ## Quick start
 
@@ -46,6 +48,9 @@ npx github:aijacob/golive acme.com                 # a live site
 npx github:aijacob/golive ./dist                   # your build folder, before deploy
 npx github:aijacob/golive localhost:3000           # your dev server
 npx github:aijacob/golive acme.com --profile saas  # score against a launch profile
+npx github:aijacob/golive full acme.com            # bring in the specialists
+npx github:aijacob/golive report acme.com --full   # one HTML file to share
+npx github:aijacob/golive acme.com --lang ar       # in your language
 ```
 
 Prefer a short command? `npm i -g github:aijacob/golive` installs it as `golive`, so every example below also works as `golive acme.com`.
@@ -64,11 +69,54 @@ Prefer a short command? `npm i -g github:aijacob/golive` installs it as `golive`
 | **Search & AI** | 20 | Starter titles like "Vite + React", meta description, missing H1, viewport, `noindex` left on, robots.txt, sitemap, AI crawlers blocked, `llms.txt`, JSON-LD, content invisible without JavaScript |
 | **Social & Brand** | 15 | `og:image` that actually loads, Open Graph tags, X card, favicon, touch icon, manifest and theme color |
 | **Tracking** | 15 | Analytics installed, placeholder IDs, retired Universal Analytics, tags loading twice, conversion events, UTM parameters lost in redirects |
-| **Trust & Legal** | 10 | Privacy policy when you collect data, cookie consent when you run pixels, terms, a way to contact you |
+| **Trust & Legal** | 10 | Privacy policy when you collect data, cookie consent when you run pixels, terms, a way to contact you, SPF and DMARC so launch emails arrive |
 | **Reliability** | 10 | 200 OK, first response time, compression, broken internal links, soft 404s, alt text |
 | **Copy** | 5 | Lorem ipsum, TODO, `{{unrendered}}` templates, `undefined`, stale copyright year, stock AI phrases |
 
 Full list: [`docs/checks.md`](docs/checks.md) or `npx github:aijacob/golive checks`.
+
+## Full scan: one command, eight tools, one list
+
+```bash
+npx github:aijacob/golive full acme.com
+```
+
+golive covers the launch checklist. `full` also runs seven tools that each go deep on one thing, side by side, and folds their findings together. On the demo site below, 32 duplicate reports became witnesses on findings golive already had, instead of 32 more lines to read.
+
+<p align="center"><img src="assets/screenshots/full.png" alt="golive full: category scores, a table of the tools that ran with their scores, 32 duplicate findings merged, and the first two fixes" width="760"></p>
+
+| Tool | What it adds |
+|---|---|
+| [pagelift](https://github.com/aijacob/pagelift) | Why the landing page is not converting |
+| [citable](https://github.com/aijacob/citable) | Whether AI answers can find, read and quote you |
+| [hoistline](https://github.com/aijacob/hoistline) | What your link looks like on 8 platforms |
+| [dhad](https://github.com/aijacob/dhad) | Arabic and right-to-left problems, when the page has such text |
+| [doesitclick](https://github.com/aijacob/doesitclick) | What breaks in a real browser, desktop and mobile |
+| [signalflag](https://github.com/aijacob/signalflag) | Which pixels fire, consent, UTM survival. Needs `--my-site` |
+| [crowsnest](https://github.com/aijacob/crowsnest) | Security configuration, with evidence. Needs `--my-site` |
+
+Some need Python or a browser. `golive tools` shows what your machine can run and how to enable the rest; a tool that cannot run never lowers the score. Versions are pinned, downloaded scripts are checked against a checksum, and none of them see your credentials. Details, scoring and `--my-site` are in [`docs/full.md`](docs/full.md).
+
+## A report you can send
+
+```bash
+npx github:aijacob/golive report acme.com --full
+```
+
+One HTML file with the score, screenshots, every fix with a copy button, and who found what. It loads nothing from the internet, works offline, follows light or dark mode, and prints.
+
+<p align="center">
+  <img src="assets/screenshots/report-en.png" alt="HTML report in English" width="49%">
+  <img src="assets/screenshots/report-ar.png" alt="The same report in Arabic, laid out right to left" width="49%">
+</p>
+
+## In your language
+
+```bash
+npx github:aijacob/golive acme.com --lang es
+```
+
+Fully translated: English, Arabic, Chinese, French, German, Hindi, Japanese, Korean, Portuguese and Spanish. Another 20 have the interface and check names translated, with explanations still in English: Bengali, Czech, Dutch, Filipino, Greek, Hebrew, Indonesian, Italian, Malayalam, Persian, Polish, Romanian, Russian, Swedish, Tamil, Thai, Turkish, Ukrainian, Urdu and Vietnamese. Native speakers are welcome to correct or finish one: see [`docs/languages.md`](docs/languages.md).
 
 ## Roast mode
 
@@ -139,7 +187,7 @@ npx github:aijacob/golive fix ./dist --claude    # opens Claude Code with the pl
 Comments the go / no-go on every pull request and can fail the build below a score.
 
 ```yaml
-- uses: aijacob/golive@v0.1.1
+- uses: aijacob/golive@v2.0.0
   with:
     target: ${{ steps.deploy.outputs.preview-url }}   # or https://yourdomain.com, or ./dist
     profile: saas
@@ -195,6 +243,8 @@ npx github:aijacob/golive badge acme.com --shields  # shields.io endpoint JSON
 
 ## Plugins: bring your own checkers
 
+The specialists above need no setup. Plugins are for everything else.
+
 Any command that prints JSON findings joins the score. Point golive at your security scanner, your accessibility linter, or your own scripts:
 
 ```json
@@ -203,13 +253,12 @@ Any command that prints JSON findings joins the score. Point golive at your secu
   "profile": "saas",
   "plugins": [
     { "name": "preflight", "run": "npx -y github:aijacob/preflight . --format json --fail-on none", "category": "security" },
-    { "name": "citable",   "run": "python3 citable.py audit {url} --format json",                    "category": "discover" },
     { "name": "unbot",     "run": "python3 unbot.py audit ./src --format json",                      "category": "copy" }
   ]
 }
 ```
 
-preflight runs straight from GitHub. citable and unbot are single Python files: download [`citable.py`](https://raw.githubusercontent.com/aijacob/citable/main/skills/citable/scripts/citable.py) and [`unbot.py`](https://raw.githubusercontent.com/aijacob/unbot/main/skills/unbot/scripts/unbot.py) into your project first.
+preflight runs straight from GitHub. unbot is a single Python file: download [`unbot.py`](https://raw.githubusercontent.com/aijacob/unbot/main/skills/unbot/scripts/unbot.py) into your project first.
 
 golive understands `{ "findings": [...] }`, `{ "checks": [...] }`, `{ "issues": [...] }`, plain arrays and `{ "score": 0-100 }`. The contract and examples are in [`docs/plugins.md`](docs/plugins.md).
 
@@ -218,6 +267,10 @@ golive understands `{ "findings": [...] }`, `{ "checks": [...] }`, `{ "issues": 
 | Command | What it does |
 |---|---|
 | `golive <target>` | Scan and score. `--all` lists every check, `--json` / `--md` for machines |
+| `golive full <target>` | Scan with the specialists too (`--with`, `--without`, `--my-site`) |
+| `golive report <target>` | HTML report to share (`--full`, `--lang`, `--out`) |
+| `golive tools` | The specialists, and what this machine can run |
+| `golive langs` | The 30 report languages |
 | `golive roast <target>` | Roast mode |
 | `golive vs <a> <b>` | Head-to-head |
 | `golive card <target>` | Launch Card (`--roast`, `--vs`, `--png`, `--out`) |
@@ -230,7 +283,7 @@ golive understands `{ "findings": [...] }`, `{ "checks": [...] }`, `{ "issues": 
 | `golive init [url]` | Config and GitHub workflow (`--hook`) |
 | `golive checks` | List all checks |
 
-Useful options: `--profile`, `--min-score <n>` (exit 1 below), `--strict` (exit 1 on NO-GO), `--only` / `--skip` (check ids or categories), `--max-links`, `--timeout`, `--user-agent`, `--quiet`, `--no-color`.
+Useful options: `--profile`, `--lang`, `--full` (with any command), `--min-score <n>` (exit 1 below), `--strict` (exit 1 on NO-GO), `--only` / `--skip` (check ids or categories), `--max-links`, `--timeout`, `--user-agent`, `--quiet`, `--no-color`.
 
 Exit codes: `0` scanned, `1` below `--min-score`, NO-GO with `--strict`, or a `watch` regression, `2` the site could not be scanned, `64` a mistake in the command.
 
@@ -250,8 +303,8 @@ for (const item of report.priorities.slice(0, 3)) console.log(item.title, item.f
 
 ## How it works, and what it does not do
 
-- golive reads the raw HTML, headers, robots.txt, sitemaps and same-origin scripts, the way search and AI crawlers see your site. It does not run a browser, so it is fast and works in CI, and it catches pages that are empty without JavaScript.
-- It only sends requests to the site you point it at: usually 20 to 60 per scan (more with `--max-links`), about 10 at a time at most, using HEAD for links. No telemetry, no account, no API key.
+- golive reads the raw HTML, headers, robots.txt, sitemaps and same-origin scripts, the way search and AI crawlers see your site. The quick scan does not run a browser, so it is fast and works in CI, and it catches pages that are empty without JavaScript. `golive full` adds a real browser.
+- The quick scan only sends requests to the site you point it at, plus DNS lookups for the email checks: usually 20 to 60 per scan (more with `--max-links`), about 10 at a time at most, using HEAD for links. No telemetry, no account, no API key.
 - It probes a few well-known paths (`/.env`, `/.env.local`, `/.env.production`, `/.git/HEAD`, source maps) to check they are not public. Only scan sites you own or have permission to test.
 - Before deploy, absolute links to your production domain (for example an `og:image` on `https://yourdomain.com`) are checked against your build folder, so a site that is not live yet is not marked down for it.
 - Pages in older encodings (windows-1256 Arabic, Latin-1 and others) are decoded using their declared charset.
@@ -280,7 +333,6 @@ for (const item of report.priorities.slice(0, 3)) console.log(item.title, item.f
 ## Roadmap
 
 - Ship Wall: a public daily ranking of new launches
-- Optional headless-browser mode for client-rendered apps
 - Lighthouse performance scores as a plugin
 - More profiles: mobile app landing page, newsletter, documentation site
 

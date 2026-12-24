@@ -54,7 +54,15 @@ export function cmdName({ yes = false } = {}) {
 
 // Visible width of a string with ANSI codes removed.
 export function visibleLength(s) {
-  return String(s).replace(/\x1b\[[0-9;]*m/g, '').length;
+  const plain = String(s).replace(/\x1b\[[0-9;]*m/g, '');
+  let n = 0;
+  for (const ch of plain) {
+    // Marks that sit on the letter before them (Hindi and Thai vowel signs, Arabic vowels) take no column.
+    if (/[\p{Mn}\p{Me}\u200b-\u200f]/u.test(ch)) continue;
+    // Chinese, Japanese and Korean characters take two.
+    n += /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/.test(ch) ? 2 : 1;
+  }
+  return n;
 }
 
 export function padEnd(s, width) {

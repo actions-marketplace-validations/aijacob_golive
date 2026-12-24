@@ -10,6 +10,12 @@ export const CATEGORIES = {
   copy: { label: 'Copy', weight: 5 },
 };
 
+// Extra categories that only golive full can score, because they need a specialist tool.
+export const FULL_CATEGORIES = {
+  conversion: { label: 'Conversion', weight: 15 },
+  rtl: { label: 'Arabic & RTL', weight: 10 },
+};
+
 export const SEVERITY = {
   critical: 10,
   high: 6,
